@@ -1,0 +1,8 @@
+requests
+pymupdf
+cohere
+chromadb
+python-dotenv
+anthropic
+fastapi
+uvicorn
