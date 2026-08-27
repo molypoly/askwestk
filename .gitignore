@@ -1,0 +1,22 @@
+# Secrets
+.env
+
+# Python
+__pycache__/
+*.pyc
+venv/
+.venv/
+
+# Generated data — all regeneratable via scraper.py -> parse.py -> embed.py,
+# no reason to commit large/derived files to the repo
+docs/
+data/chunks.json
+data/chroma/
+data/source_urls.json
+data/scrape_hashes.json
+data/provincial_hashes.json
+
+# OS / editor cruft
+.DS_Store
+.vscode/
+.idea/
