@@ -24,9 +24,11 @@ Run: python3 query.py   (interactive CLI loop, for testing)
 """
 
 import os
+import re
 import sys
 import cohere
 import chromadb
+import requests
 from chromadb.config import Settings
 from anthropic import Anthropic
 from dotenv import load_dotenv
@@ -38,6 +40,10 @@ COLLECTION_NAME = "westkelowna_bylaws"
 
 COHERE_API_KEY = os.environ.get("COHERE_API_KEY")
 ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY")
+# Optional -- confirmed working via test_zoning_lookup.py (geocoding +
+# live ArcGIS zoning query), but the bot should still run fine without
+# it. If unset, is_zoning_question()'s gate simply never fires a lookup.
+ESRI_API_KEY = os.environ.get("ESRI_API_KEY")
 
 if not COHERE_API_KEY:
     print("ERROR: COHERE_API_KEY not set (check your .env file)")
@@ -45,6 +51,8 @@ if not COHERE_API_KEY:
 if not ANTHROPIC_API_KEY:
     print("ERROR: ANTHROPIC_API_KEY not set (check your .env file)")
     sys.exit(1)
+if not ESRI_API_KEY:
+    print("WARNING: ESRI_API_KEY not set -- live zoning lookup by address will be disabled.")
 
 CHROMA_SETTINGS = Settings(anonymized_telemetry=False)
 
@@ -55,6 +63,128 @@ ANSWER_MODEL = "claude-sonnet-4-6"
 
 co = cohere.Client(COHERE_API_KEY)
 anthropic_client = Anthropic(api_key=ANTHROPIC_API_KEY)
+
+GEOCODE_URL = "https://geocode-api.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates"
+ZONING_QUERY_URL = "https://gis.westkelownacity.ca/arcgis/rest/services/Public/ZoningBylaw320/MapServer/224/query"
+
+# Only trigger the live zoning lookup when the question shows real
+# zoning intent -- a question that merely mentions a street address for
+# an unrelated reason (e.g. a noise complaint at that address) shouldn't
+# get routed into zoning-only handling. This is the same gating bug
+# class KamloopsBot hit for real: an address mentioned in an unrelated
+# question was wrongly triggering zoning-restricted retrieval.
+ZONING_INTENT_KEYWORDS = [
+    "zone", "zoning", "zoned", "setback", "permitted use", "allowed use",
+    "can i build", "build a", "subdivide", "subdivision", "density",
+    "height limit", "lot coverage", "what can i do with", "rezone",
+]
+
+# Matches a plausible civic address: a house number followed by a street
+# name ending in a common street-type word. Deliberately permissive on
+# the street name itself (any words) since West Kelowna street names
+# vary widely -- the number + street-type suffix is the real signal.
+ADDRESS_RE = re.compile(
+    r"\d+\s+[A-Za-z0-9][A-Za-z0-9\s\.]*?"
+    r"(?:Road|Rd|Street|St|Avenue|Ave|Drive|Dr|Highway|Hwy|Boulevard|Blvd|"
+    r"Lane|Ln|Way|Court|Crt|Ct|Place|Pl|Crescent|Cres)\b",
+    re.IGNORECASE,
+)
+
+
+def is_zoning_question(question: str) -> bool:
+    lower = question.lower()
+    return any(kw in lower for kw in ZONING_INTENT_KEYWORDS)
+
+
+def extract_address(question: str) -> str | None:
+    match = ADDRESS_RE.search(question)
+    return match.group(0).strip() if match else None
+
+
+def geocode_address(address: str) -> tuple[float, float] | None:
+    """Returns (longitude, latitude) in WGS84, or None if no match or
+    the geocoder isn't available (no key, network error, etc.) --
+    callers treat None as "couldn't look this up," not a hard failure."""
+    if not ESRI_API_KEY:
+        return None
+
+    full_address = f"{address}, West Kelowna, BC"
+    params = {
+        "SingleLine": full_address,
+        "f": "json",
+        "outFields": "*",
+        "maxLocations": 1,
+        "token": ESRI_API_KEY,
+    }
+    try:
+        resp = requests.get(GEOCODE_URL, params=params, timeout=10)
+        resp.raise_for_status()
+        data = resp.json()
+    except requests.RequestException:
+        return None
+
+    candidates = data.get("candidates", [])
+    if not candidates:
+        return None
+
+    location = candidates[0]["location"]
+    return location["x"], location["y"]
+
+
+def query_zone(longitude: float, latitude: float) -> dict | None:
+    """Queries West Kelowna's live zoning layer for the polygon
+    containing this point. Returns {"zone": ..., "description": ...} or
+    None if nothing was found or the service is unreachable."""
+    geometry = {"x": longitude, "y": latitude, "spatialReference": {"wkid": 4326}}
+    params = {
+        "geometry": str(geometry).replace("'", '"'),
+        "geometryType": "esriGeometryPoint",
+        "inSR": "4326",
+        "spatialRel": "esriSpatialRelIntersects",
+        "outFields": "Zone,Description,Status",
+        "returnGeometry": "false",
+        "f": "json",
+    }
+    try:
+        resp = requests.get(ZONING_QUERY_URL, params=params, timeout=10)
+        resp.raise_for_status()
+        data = resp.json()
+    except requests.RequestException:
+        return None
+
+    if "error" in data:
+        return None
+
+    features = data.get("features", [])
+    if not features:
+        return None
+
+    attrs = features[0]["attributes"]
+    return {"zone": attrs.get("Zone"), "description": attrs.get("Description")}
+
+
+def lookup_zoning(question: str) -> dict | None:
+    """Full address -> zone pipeline for a question, gated on zoning
+    intent. Returns {"address": ..., "zone": ..., "description": ...}
+    or None if the question isn't zoning-related, no address was found,
+    or the lookup failed at any step -- always fails soft, since a
+    zoning-lookup miss should never block the rest of the answer."""
+    if not is_zoning_question(question):
+        return None
+
+    address = extract_address(question)
+    if not address:
+        return None
+
+    coords = geocode_address(address)
+    if not coords:
+        return None
+
+    zone_info = query_zone(*coords)
+    if not zone_info:
+        return None
+
+    return {"address": address, **zone_info}
 
 
 def get_collection():
@@ -137,12 +267,41 @@ def label_source(metadata: dict) -> str:
     return f"City of West Kelowna Bylaw: {doc_title}"
 
 
-def build_context(chunks: list[dict]) -> str:
+def build_context_and_sources(chunks: list[dict]) -> tuple[str, list[dict]]:
+    """Builds the prompt context AND the deduplicated, numbered source
+    list from the same pass over chunks -- the two are returned together
+    on purpose. Numbering chunks by raw index (1, 2, 3...) would give
+    each chunk its own number even when several chunks come from the
+    same document, so the model might cite "Source 4" for a chunk whose
+    document only appears once in the deduplicated list shown to the
+    user -- the citation and the pill list would refer to different
+    numbering schemes and drift out of sync. Numbering by document
+    instead (first-occurrence order) means every chunk from the same
+    bylaw shares one number, and that number is guaranteed to match its
+    position in the returned source list."""
+    doc_number: dict[str, int] = {}
+    unique_sources: list[dict] = []
     parts = []
-    for i, chunk in enumerate(chunks, 1):
-        label = label_source(chunk["metadata"])
-        parts.append(f"[Source {i}: {label}]\n{chunk['text']}")
-    return "\n\n".join(parts)
+
+    for chunk in chunks:
+        metadata = chunk["metadata"]
+        title = metadata.get("doc_title", "Unknown source")
+
+        if title not in doc_number:
+            doc_number[title] = len(unique_sources) + 1
+            unique_sources.append({
+                "doc_title": title,
+                "source_file": metadata.get("source_file", ""),
+                "jurisdiction": metadata.get("jurisdiction", "municipal"),
+                "source_url": metadata.get("source_url", ""),
+            })
+
+        number = doc_number[title]
+        label = label_source(metadata)
+        parts.append(f"[Source {number}: {label}]\n{chunk['text']}")
+
+    context = "\n\n".join(parts)
+    return context, unique_sources
 
 
 def generate_answer(question: str, context: str) -> str:
@@ -170,13 +329,37 @@ def query(question: str, history: list[dict]) -> tuple[str, list[dict]]:
     if rewritten != question:
         print(f"  (rewritten as: {rewritten})")
 
-    chunks = retrieve_chunks(rewritten)
+    zoning_info = lookup_zoning(rewritten)
+    retrieval_query = rewritten
+    if zoning_info:
+        print(f"  (live zoning for {zoning_info['address']}: {zoning_info['zone']})")
+        retrieval_query = f"{rewritten} zoned {zoning_info['zone']} {zoning_info['description']}"
+
+    chunks = retrieve_chunks(retrieval_query)
+
+    if zoning_info:
+        chunks.insert(0, {
+            "text": (
+                f"The property at {zoning_info['address']} is zoned "
+                f"{zoning_info['zone']} — {zoning_info['description']}, "
+                f"according to the City of West Kelowna's live zoning map. "
+                f"This is real-time, authoritative zoning data for this "
+                f"specific address, current as of right now."
+            ),
+            "metadata": {
+                "doc_title": "Live Zoning Lookup (City of West Kelowna GIS)",
+                "source_file": "",
+                "jurisdiction": "municipal",
+                "source_url": "https://experience.arcgis.com/experience/050158d326d24f46bd2056eaf20cebde/",
+            },
+        })
+
     if not chunks:
         answer = "I couldn't find anything relevant in the indexed bylaws for that question."
         history.append({"question": question, "answer": answer})
         return answer, history
 
-    context = build_context(chunks)
+    context, _sources = build_context_and_sources(chunks)
     answer = generate_answer(rewritten, context)
 
     history.append({"question": question, "answer": answer})
@@ -200,7 +383,41 @@ def query_stream(question: str, history: list[dict]):
     if rewritten != question:
         yield {"type": "status", "text": f"Rewritten as: {rewritten}"}
 
-    chunks = retrieve_chunks(rewritten)
+    zoning_info = lookup_zoning(rewritten)
+    retrieval_query = rewritten
+    if zoning_info:
+        yield {"type": "status", "text": f"Found live zoning for {zoning_info['address']}: {zoning_info['zone']}..."}
+        # Augmenting the retrieval query with the actual zone code and
+        # description (rather than just the raw question) means semantic
+        # search naturally surfaces the matching Zoning Bylaw Part --
+        # e.g. a "P2" result pulls Part 14 (Parks and Institutional)
+        # content -- without needing a hardcoded zone-code-to-Part
+        # mapping, which would need separate upkeep as zones change.
+        retrieval_query = f"{rewritten} zoned {zoning_info['zone']} {zoning_info['description']}"
+
+    yield {"type": "status", "text": "Searching West Kelowna bylaws and BC law..."}
+    chunks = retrieve_chunks(retrieval_query)
+
+    if zoning_info:
+        # Prepended as an ordinary chunk (not a special case) so it
+        # flows through build_context_and_sources' existing numbering
+        # and dedup logic unchanged, and always lands as Source 1.
+        chunks.insert(0, {
+            "text": (
+                f"The property at {zoning_info['address']} is zoned "
+                f"{zoning_info['zone']} — {zoning_info['description']}, "
+                f"according to the City of West Kelowna's live zoning map. "
+                f"This is real-time, authoritative zoning data for this "
+                f"specific address, current as of right now."
+            ),
+            "metadata": {
+                "doc_title": "Live Zoning Lookup (City of West Kelowna GIS)",
+                "source_file": "",
+                "jurisdiction": "municipal",
+                "source_url": "https://experience.arcgis.com/experience/050158d326d24f46bd2056eaf20cebde/",
+            },
+        })
+
     if not chunks:
         answer = "I couldn't find anything relevant in the indexed bylaws for that question."
         yield {"type": "token", "text": answer}
@@ -208,7 +425,14 @@ def query_stream(question: str, history: list[dict]):
         yield {"type": "done", "sources": []}
         return
 
-    context = build_context(chunks)
+    municipal_count = sum(1 for c in chunks if c["metadata"].get("jurisdiction", "municipal") != "provincial")
+    provincial_count = len(chunks) - municipal_count
+    if provincial_count:
+        yield {"type": "status", "text": f"Found {municipal_count} bylaw and {provincial_count} provincial law source(s) — generating answer..."}
+    else:
+        yield {"type": "status", "text": f"Found {municipal_count} relevant source(s) — generating answer..."}
+
+    context, unique_sources = build_context_and_sources(chunks)
     prompt = f"""You are answering questions about City of West Kelowna, BC bylaws and, where relevant, BC provincial law for a member of the public. Use ONLY the excerpts below to answer. If the excerpts don't contain enough information to answer, say so clearly rather than guessing.
 
 The excerpts are labeled by source -- some are City of West Kelowna bylaws, others are BC provincial Acts or Regulations. Cite which specific source(s) your answer draws from, and be clear about which level of government each rule comes from (the City vs. the Province) since they're enforced differently. Use plain, non-legal language where possible, but don't lose accuracy for the sake of simplicity.
@@ -237,20 +461,7 @@ Question: {rewritten}"""
 
     history.append({"question": question, "answer": full_answer})
 
-    sources = []
-    seen_titles = set()
-    for chunk in chunks:
-        title = chunk["metadata"].get("doc_title", "Unknown source")
-        if title not in seen_titles:
-            seen_titles.add(title)
-            sources.append({
-                "doc_title": title,
-                "source_file": chunk["metadata"].get("source_file", ""),
-                "jurisdiction": chunk["metadata"].get("jurisdiction", "municipal"),
-                "source_url": chunk["metadata"].get("source_url", ""),
-            })
-
-    yield {"type": "done", "sources": sources}
+    yield {"type": "done", "sources": unique_sources}
 
 
 def main():

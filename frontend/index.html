@@ -303,6 +303,22 @@
     border-top: 1px solid var(--border);
   }
 
+  .page-footer {
+    text-align: center;
+    font-size: 0.75rem;
+    color: var(--muted);
+    padding-bottom: 1.25rem;
+  }
+
+  .page-footer a {
+    color: var(--lake-bright);
+    text-decoration: none;
+  }
+
+  .page-footer a:hover, .page-footer a:focus-visible {
+    text-decoration: underline;
+  }
+
   textarea#question {
     flex: 1;
     resize: none;
@@ -498,11 +514,16 @@
     <textarea id="question" placeholder="Ask a question about West Kelowna bylaws..." rows="1"></textarea>
     <button id="send" type="submit">Ask</button>
   </form>
+
+  <footer class="page-footer">
+    Not legal advice — confirm with City of West Kelowna staff, 778-797-1000 &nbsp;•&nbsp; Built by <a href="https://digitizeokanagan.com" target="_blank" rel="noopener noreferrer">Digitize Okanagan</a>
+  </footer>
 </main>
 
 <div class="sources-panel" id="sources-panel">
   <h3>Indexed bylaws</h3>
   <input type="text" id="sources-search" placeholder="Search sources...">
+
   <ul id="sources-list"><li>Loading...</li></ul>
 </div>
 
