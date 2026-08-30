@@ -26,6 +26,11 @@
     --parchment-dim: #C9BEB1;
     --muted: #8F8079;
     --border: #3D3335;
+    /* Fixed, not theme-dependent -- unlike --parchment, which flips to
+       near-black in light mode for body text. Buttons like #send always
+       sit on a solid merlot background regardless of theme, so their
+       text needs to stay light in both, not follow that flip. */
+    --button-text: #EFE7DC;
   }
 
   /* Light theme: same wine-and-basalt identity, just inverted -- a warm
@@ -113,8 +118,6 @@
   }
 
   .header-actions {
-    position: relative;
-    z-index: 96;
     display: flex;
     gap: 0.5rem;
     flex-shrink: 0;
@@ -138,7 +141,10 @@
   }
 
   button.ghost.icon-btn {
-    padding: 0.5rem;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border-radius: 50%;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -218,7 +224,7 @@
   .msg.user {
     align-self: flex-end;
     background: var(--merlot);
-    color: var(--parchment);
+    color: var(--button-text);
     padding: 0.65rem 1rem;
     border-radius: 12px 12px 2px 12px;
   }
@@ -340,7 +346,7 @@
 
   button#send {
     background: var(--merlot);
-    color: var(--parchment);
+    color: var(--button-text);
     border: none;
     border-radius: 8px;
     padding: 0 1.3rem;
@@ -394,7 +400,7 @@
 
   .disclaimer-box button {
     background: var(--merlot);
-    color: var(--parchment);
+    color: var(--button-text);
     border: none;
     border-radius: 8px;
     padding: 0.6rem 1.4rem;
@@ -423,9 +429,16 @@
     transform: translateX(0);
   }
 
+  .sources-panel-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 0.75rem;
+  }
+
   .sources-panel h3 {
     font-family: 'Fraunces', serif;
-    margin-bottom: 0.75rem;
+    margin: 0;
   }
 
   .sources-panel input {
@@ -449,6 +462,20 @@
     display: flex;
     align-items: center;
     flex-wrap: wrap;
+  }
+
+  .sources-panel li.sources-group-label {
+    border-bottom: none;
+    padding: 1rem 0 0.4rem;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.7rem;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  .sources-panel li.sources-group-label:first-child {
+    padding-top: 0;
   }
 
   .sources-panel li a {
@@ -492,7 +519,11 @@
         <path d="M12 1v3M12 20v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M1 12h3M20 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
       </svg>
     </button>
-    <button class="ghost" id="toggle-sources">Sources</button>
+    <button class="ghost icon-btn" id="toggle-sources" aria-label="Toggle indexed sources panel">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M4 6h16M4 12h16M4 18h10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+    </button>
   </div>
 </header>
 
@@ -521,8 +552,16 @@
 </main>
 
 <div class="sources-panel" id="sources-panel">
-  <h3>Indexed bylaws</h3>
+  <div class="sources-panel-header">
+    <h3>Indexed Sources</h3>
+    <button class="ghost icon-btn" id="close-sources" aria-label="Close sources panel">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+    </button>
+  </div>
   <input type="text" id="sources-search" placeholder="Search sources...">
+
 
   <ul id="sources-list"><li>Loading...</li></ul>
 </div>
@@ -709,6 +748,10 @@ const toggleBtn = document.getElementById('toggle-sources');
 const sourcesPanel = document.getElementById('sources-panel');
 let sourcesLoaded = false;
 
+document.getElementById('close-sources').addEventListener('click', () => {
+  sourcesPanel.classList.remove('open');
+});
+
 document.addEventListener('click', (e) => {
   if (!sourcesPanel.classList.contains('open')) return;
   if (sourcesPanel.contains(e.target) || toggleBtn.contains(e.target)) return;
@@ -726,30 +769,46 @@ async function loadSources() {
     const data = await res.json();
     const list = document.getElementById('sources-list');
     list.innerHTML = '';
-    data.documents.forEach(doc => {
-      const li = document.createElement('li');
-      li.dataset.title = doc.doc_title.toLowerCase();
 
-      const badge = document.createElement('span');
-      badge.className = 'jurisdiction-badge ' + (doc.jurisdiction === 'provincial' ? 'provincial' : 'municipal');
-      badge.textContent = doc.jurisdiction === 'provincial' ? 'BC' : 'CWK';
-      li.appendChild(badge);
+    const municipal = data.documents.filter(d => d.jurisdiction !== 'provincial');
+    const provincial = data.documents.filter(d => d.jurisdiction === 'provincial');
 
-      if (doc.source_url) {
-        const a = document.createElement('a');
-        a.href = doc.source_url;
-        a.target = '_blank';
-        a.rel = 'noopener noreferrer';
-        a.textContent = doc.doc_title;
-        li.appendChild(a);
-      } else {
-        const span = document.createElement('span');
-        span.textContent = doc.doc_title;
-        li.appendChild(span);
-      }
+    function renderGroup(label, docs) {
+      if (docs.length === 0) return;
+      const groupLabel = document.createElement('li');
+      groupLabel.className = 'sources-group-label';
+      groupLabel.textContent = label;
+      list.appendChild(groupLabel);
 
-      list.appendChild(li);
-    });
+      docs.forEach(doc => {
+        const li = document.createElement('li');
+        li.dataset.title = doc.doc_title.toLowerCase();
+
+        const badge = document.createElement('span');
+        badge.className = 'jurisdiction-badge ' + (doc.jurisdiction === 'provincial' ? 'provincial' : 'municipal');
+        badge.textContent = doc.jurisdiction === 'provincial' ? 'BC' : 'CWK';
+        li.appendChild(badge);
+
+        if (doc.source_url) {
+          const a = document.createElement('a');
+          a.href = doc.source_url;
+          a.target = '_blank';
+          a.rel = 'noopener noreferrer';
+          a.textContent = doc.doc_title;
+          li.appendChild(a);
+        } else {
+          const span = document.createElement('span');
+          span.textContent = doc.doc_title;
+          li.appendChild(span);
+        }
+
+        list.appendChild(li);
+      });
+    }
+
+    renderGroup('Municipal Bylaws', municipal);
+    renderGroup('Provincial Law', provincial);
+
     sourcesLoaded = true;
   } catch (e) {
     document.getElementById('sources-list').innerHTML = '<li>Could not load sources.</li>';
@@ -759,6 +818,7 @@ async function loadSources() {
 document.getElementById('sources-search').addEventListener('input', (e) => {
   const term = e.target.value.toLowerCase();
   document.querySelectorAll('#sources-list li').forEach(li => {
+    if (li.classList.contains('sources-group-label')) return; // always visible
     li.style.display = (li.dataset.title || '').includes(term) ? '' : 'none';
   });
 });

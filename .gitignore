@@ -20,3 +20,6 @@ data/provincial_hashes.json
 .DS_Store
 .vscode/
 .idea/
+# Query log — real (redacted) user question/answer history, never belongs
+# in a public repo even redacted
+data/query_log.jsonl

@@ -26,6 +26,8 @@ Run: python3 query.py   (interactive CLI loop, for testing)
 import os
 import re
 import sys
+import json
+from datetime import datetime, timezone, timedelta
 import cohere
 import chromadb
 import requests
@@ -36,6 +38,13 @@ from dotenv import load_dotenv
 load_dotenv()
 
 CHROMA_DIR = os.path.join(os.path.dirname(__file__), "..", "data", "chroma")
+QUERY_LOG_FILE = os.path.join(os.path.dirname(__file__), "..", "data", "query_log.jsonl")
+
+# BC adopted permanent year-round DST (UTC-7, no seasonal clock changes)
+# starting March 8, 2026 -- a fixed offset is safe to hardcode for any
+# timestamp after that date, same fact already established for
+# KelownaBot/KamloopsBot's logging.
+BC_TZ = timezone(timedelta(hours=-7))
 COLLECTION_NAME = "westkelowna_bylaws"
 
 COHERE_API_KEY = os.environ.get("COHERE_API_KEY")
@@ -89,6 +98,65 @@ ADDRESS_RE = re.compile(
     r"Lane|Ln|Way|Court|Crt|Ct|Place|Pl|Crescent|Cres)\b",
     re.IGNORECASE,
 )
+
+# Legal land descriptions (e.g. "Lot 23, DL 506, ODYD, Plan 29377") --
+# the same kind of identifying-property-location info as a civic
+# address, just in the other format BC land records use. Seen for real
+# in the corpus itself (Part 14's P2 site-specific exception).
+LEGAL_LAND_RE = re.compile(
+    r"Lot\s+\d+[A-Za-z]?,?\s+(?:DL\s+\d+,?\s+)?[A-Za-z]*,?\s*Plan\s+\d+",
+    re.IGNORECASE,
+)
+
+
+def compute_confidence(top_distance: float) -> int:
+    """A rough, eyeball-only confidence heuristic (0-100) from the best-
+    matching chunk's ChromaDB distance -- NOT a calibrated probability.
+    ChromaDB's default L2 distance on normalized embeddings roughly
+    ranges 0 (identical) to ~2 (unrelated), so this treats 0 as 100%
+    and 2+ as 0%, clamped either direction. Good enough for spotting
+    "this answer was probably a weak match" in the admin log at a
+    glance; not meant to be more precise than that."""
+    return round(max(0, min(100, (1 - top_distance / 2) * 100)))
+
+
+def redact_pii(text: str) -> str:
+    """Returns a copy of text with addresses and legal land descriptions
+    replaced by a placeholder -- for the LOGGED copy only. Never applied
+    to the text used for the live answer or the zoning lookup itself;
+    those need the real address to actually work. This function exists
+    solely so query logs don't end up holding a property-identifying
+    history of who asked about what address."""
+    text = ADDRESS_RE.sub("[address redacted]", text)
+    text = LEGAL_LAND_RE.sub("[legal description redacted]", text)
+    return text
+
+
+def bc_now() -> str:
+    return datetime.now(BC_TZ).isoformat()
+
+
+def log_query(question: str, answer: str, sources: list[dict], session_id: str = "", confidence: int | None = None) -> None:
+    """Appends one redacted log entry to data/query_log.jsonl. Fails
+    silently on any error -- a logging failure should never break the
+    actual answer being served to a real user."""
+    try:
+        entry = {
+            "timestamp": bc_now(),
+            "session_id": session_id,
+            "question": redact_pii(question),
+            "answer": redact_pii(answer),
+            "confidence": confidence,
+            "sources": [
+                {"doc_title": s.get("doc_title", ""), "jurisdiction": s.get("jurisdiction", "municipal")}
+                for s in sources
+            ],
+        }
+        os.makedirs(os.path.dirname(QUERY_LOG_FILE), exist_ok=True)
+        with open(QUERY_LOG_FILE, "a", encoding="utf-8") as f:
+            f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+    except Exception:
+        pass
 
 
 def is_zoning_question(question: str) -> bool:
@@ -206,7 +274,13 @@ def rewrite_question(question: str, history: list[dict]) -> str:
         context_lines.append(f"A: {turn['answer'][:300]}")
     context = "\n".join(context_lines)
 
-    prompt = f"""Given this recent conversation about City of West Kelowna bylaws, rewrite the latest question into a standalone question that includes any context needed to understand it on its own (e.g. resolve pronouns, carry forward a topic). If the question is already standalone, return it unchanged. Reply with ONLY the rewritten question, nothing else.
+    prompt = f"""Given this recent conversation about City of West Kelowna bylaws, decide whether the latest question is already a complete, self-contained question, or whether it depends on the prior conversation to be understood.
+
+Only rewrite it if it genuinely can't stand alone -- e.g. it uses a pronoun with no clear antecedent ("what about that?"), is a sentence fragment ("and on weekends?"), or is an ellipsis that omits the actual subject ("what's the fee for it?"). In those cases, rewrite it into a standalone question that fills in what's missing from the conversation.
+
+If the latest question already reads as a complete, well-formed question on its own -- even if it's topically related to what was just discussed -- leave it EXACTLY as written. Do not add scope, qualifiers, or context it didn't ask for. A general question asked right after a narrower one is not automatically about that narrower topic; treat it as its own question unless it clearly isn't.
+
+Reply with ONLY the question (rewritten or unchanged), nothing else.
 
 Conversation:
 {context}
@@ -366,7 +440,7 @@ def query(question: str, history: list[dict]) -> tuple[str, list[dict]]:
     return answer, history
 
 
-def query_stream(question: str, history: list[dict]):
+def query_stream(question: str, history: list[dict], session_id: str = ""):
     """Generator version of query(), for app.py's SSE endpoint. Yields
     dicts describing what happened at each step:
       {"type": "status", "text": "..."}          -- progress messages
@@ -397,6 +471,7 @@ def query_stream(question: str, history: list[dict]):
 
     yield {"type": "status", "text": "Searching West Kelowna bylaws and BC law..."}
     chunks = retrieve_chunks(retrieval_query)
+    confidence = compute_confidence(chunks[0]["distance"]) if chunks else None
 
     if zoning_info:
         # Prepended as an ordinary chunk (not a special case) so it
@@ -425,14 +500,20 @@ def query_stream(question: str, history: list[dict]):
         yield {"type": "done", "sources": []}
         return
 
-    municipal_count = sum(1 for c in chunks if c["metadata"].get("jurisdiction", "municipal") != "provincial")
-    provincial_count = len(chunks) - municipal_count
+    context, unique_sources = build_context_and_sources(chunks)
+
+    # Counted from unique_sources (the deduplicated document list), not
+    # raw chunks -- counting raw chunks here was a real, confirmed bug:
+    # several chunks can come from the same document (e.g. three chunks
+    # from Part 3), so "Found 8 source(s)" in the status line didn't
+    # match the 5 actual source pills shown once duplicates collapsed.
+    municipal_count = sum(1 for s in unique_sources if s.get("jurisdiction", "municipal") != "provincial")
+    provincial_count = len(unique_sources) - municipal_count
     if provincial_count:
         yield {"type": "status", "text": f"Found {municipal_count} bylaw and {provincial_count} provincial law source(s) — generating answer..."}
     else:
         yield {"type": "status", "text": f"Found {municipal_count} relevant source(s) — generating answer..."}
 
-    context, unique_sources = build_context_and_sources(chunks)
     prompt = f"""You are answering questions about City of West Kelowna, BC bylaws and, where relevant, BC provincial law for a member of the public. Use ONLY the excerpts below to answer. If the excerpts don't contain enough information to answer, say so clearly rather than guessing.
 
 The excerpts are labeled by source -- some are City of West Kelowna bylaws, others are BC provincial Acts or Regulations. Cite which specific source(s) your answer draws from, and be clear about which level of government each rule comes from (the City vs. the Province) since they're enforced differently. Use plain, non-legal language where possible, but don't lose accuracy for the sake of simplicity.
@@ -460,6 +541,7 @@ Question: {rewritten}"""
         full_answer = error_msg
 
     history.append({"question": question, "answer": full_answer})
+    log_query(question, full_answer, unique_sources, session_id, confidence)
 
     yield {"type": "done", "sources": unique_sources}
 

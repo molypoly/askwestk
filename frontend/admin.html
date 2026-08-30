@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WestKelownaBot — Admin</title>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --basalt: #1C1718;
+    --basalt-light: #2A2224;
+    --basalt-lighter: #3A2F32;
+    --merlot: #7A1F2B;
+    --merlot-bright: #A8303F;
+    --lake: #3E7C93;
+    --lake-bright: #5FA3BC;
+    --parchment: #EFE7DC;
+    --parchment-dim: #C9BEB1;
+    --muted: #8F8079;
+    --border: #3D3335;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--basalt);
+    color: var(--parchment);
+    font-family: 'Inter', sans-serif;
+    padding: 2rem;
+  }
+
+  h1 {
+    font-family: 'Fraunces', serif;
+    font-weight: 700;
+    font-size: 1.5rem;
+    margin-bottom: 0.25rem;
+  }
+
+  .subtitle {
+    color: var(--muted);
+    font-size: 0.85rem;
+    margin-bottom: 2rem;
+  }
+
+  .stats-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 1rem;
+    margin-bottom: 2.5rem;
+    max-width: 900px;
+  }
+
+  .stat-card {
+    background: var(--basalt-light);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 1rem 1.25rem;
+  }
+
+  .stat-card .value {
+    font-family: 'Fraunces', serif;
+    font-weight: 700;
+    font-size: 1.6rem;
+    color: var(--parchment);
+  }
+
+  .stat-card .label {
+    font-size: 0.75rem;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    margin-top: 0.25rem;
+  }
+
+  h2 {
+    font-family: 'Fraunces', serif;
+    font-weight: 600;
+    font-size: 1.15rem;
+    margin-bottom: 0.75rem;
+  }
+
+  .breakdown-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 1rem;
+    margin-bottom: 2.5rem;
+    max-width: 900px;
+  }
+
+  .breakdown-panel {
+    background: var(--basalt-light);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 1rem 1.25rem;
+  }
+
+  .breakdown-panel h2 {
+    font-size: 0.95rem;
+    margin-bottom: 0.6rem;
+  }
+
+  .breakdown-row {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.85rem;
+    padding: 0.3rem 0;
+    border-bottom: 1px solid var(--border);
+    color: var(--parchment-dim);
+  }
+
+  .breakdown-row:last-child { border-bottom: none; }
+
+  .breakdown-row .count {
+    font-family: 'JetBrains Mono', monospace;
+    color: var(--muted);
+  }
+
+  .log-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+  }
+
+  .log-filters label {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    font-size: 0.72rem;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+  }
+
+  .log-filters input {
+    background: var(--basalt-light);
+    border: 1px solid var(--border);
+    color: var(--parchment);
+    border-radius: 6px;
+    padding: 0.5rem 0.7rem;
+    font-family: 'Inter', sans-serif;
+    font-size: 0.85rem;
+  }
+
+  #log-search {
+    min-width: 220px;
+  }
+
+  #log-min-confidence {
+    width: 90px;
+  }
+
+  .clear-btn {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--parchment-dim);
+    border-radius: 6px;
+    padding: 0.5rem 0.9rem;
+    font-family: 'Inter', sans-serif;
+    font-size: 0.85rem;
+    cursor: pointer;
+  }
+
+  .clear-btn:hover {
+    border-color: var(--lake-bright);
+    color: var(--parchment);
+  }
+
+  .confidence-badge {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.7rem;
+    padding: 0.1rem 0.4rem;
+    border-radius: 4px;
+    margin-left: 0.5rem;
+  }
+
+  .confidence-badge.high { background: rgba(62, 124, 147, 0.25); color: var(--lake-bright); }
+  .confidence-badge.medium { background: rgba(168, 48, 63, 0.2); color: var(--parchment-dim); }
+  .confidence-badge.low { background: rgba(168, 48, 63, 0.35); color: var(--merlot-bright); }
+
+  .log-entry {
+    background: var(--basalt-light);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 0.9rem 1.1rem;
+    margin-bottom: 0.75rem;
+    max-width: 900px;
+  }
+
+  .log-entry .timestamp {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.72rem;
+    color: var(--muted);
+    margin-bottom: 0.4rem;
+  }
+
+  .log-entry .question {
+    font-weight: 500;
+    margin-bottom: 0.4rem;
+  }
+
+  .log-entry .answer {
+    color: var(--parchment-dim);
+    font-size: 0.88rem;
+    line-height: 1.4;
+    margin-bottom: 0.5rem;
+    white-space: pre-wrap;
+  }
+
+  .log-entry .sources {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+  }
+
+  .source-tag {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.68rem;
+    background: var(--basalt-lighter);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 0.1rem 0.4rem;
+    color: var(--parchment-dim);
+  }
+
+  .source-tag.provincial {
+    border-color: var(--lake);
+    color: var(--lake-bright);
+  }
+
+  .empty-state, .loading-state {
+    color: var(--muted);
+    font-size: 0.9rem;
+  }
+</style>
+</head>
+<body>
+
+<h1>WestKelownaBot — Admin</h1>
+<p class="subtitle">Corpus stats and the redacted query log. Not linked from the public site.</p>
+
+<div class="stats-grid" id="stats-grid">
+  <div class="loading-state">Loading stats...</div>
+</div>
+
+<div class="breakdown-grid">
+  <div class="breakdown-panel">
+    <h2>Most Cited Sources</h2>
+    <div id="most-cited-list"><div class="loading-state">Loading...</div></div>
+  </div>
+  <div class="breakdown-panel">
+    <h2>Usage by Day</h2>
+    <div id="usage-by-day-list"><div class="loading-state">Loading...</div></div>
+  </div>
+</div>
+
+<h2>Query Log</h2>
+<div class="log-filters">
+  <input type="text" id="log-search" placeholder="Search questions...">
+  <label>From <input type="date" id="log-start-date"></label>
+  <label>To <input type="date" id="log-end-date"></label>
+  <label>Min confidence <input type="number" id="log-min-confidence" min="0" max="100" placeholder="0-100"></label>
+  <button id="log-clear-filters" class="clear-btn">Clear</button>
+</div>
+<div id="log-list">
+  <div class="loading-state">Loading log...</div>
+</div>
+
+
+<script>
+async function loadStats() {
+  const grid = document.getElementById('stats-grid');
+  try {
+    const res = await fetch(window.location.pathname + '/api/stats');
+    const data = await res.json();
+    grid.innerHTML = '';
+
+    const cards = [
+      { value: data.municipal_chunks, label: 'Municipal Chunks' },
+      { value: data.provincial_chunks, label: 'Provincial Chunks' },
+      { value: data.total_chunks, label: 'Total Chunks' },
+      { value: data.total_queries_logged, label: 'Queries Logged' },
+      { value: data.last_query_time ? new Date(data.last_query_time).toLocaleString() : 'Never', label: 'Last Query' },
+    ];
+
+    cards.forEach(c => {
+      const card = document.createElement('div');
+      card.className = 'stat-card';
+      const value = document.createElement('div');
+      value.className = 'value';
+      value.textContent = c.value;
+      const label = document.createElement('div');
+      label.className = 'label';
+      label.textContent = c.label;
+      card.appendChild(value);
+      card.appendChild(label);
+      grid.appendChild(card);
+    });
+
+    renderBreakdown('most-cited-list', data.most_cited_sources, s => s.doc_title, s => s.count, 'No sources cited yet.');
+    renderBreakdown('usage-by-day-list', data.usage_by_day, d => d.date, d => d.count, 'No usage yet.');
+  } catch (e) {
+    grid.innerHTML = '<div class="empty-state">Could not load stats.</div>';
+  }
+}
+
+function renderBreakdown(elementId, items, labelFn, countFn, emptyText) {
+  const el = document.getElementById(elementId);
+  el.innerHTML = '';
+  if (!items || items.length === 0) {
+    el.innerHTML = '<div class="empty-state">' + emptyText + '</div>';
+    return;
+  }
+  items.forEach(item => {
+    const row = document.createElement('div');
+    row.className = 'breakdown-row';
+    const label = document.createElement('span');
+    label.textContent = labelFn(item);
+    const count = document.createElement('span');
+    count.className = 'count';
+    count.textContent = countFn(item);
+    row.appendChild(label);
+    row.appendChild(count);
+    el.appendChild(row);
+  });
+}
+
+function confidenceClass(confidence) {
+  if (confidence === null || confidence === undefined) return '';
+  if (confidence >= 80) return 'high';
+  if (confidence >= 50) return 'medium';
+  return 'low';
+}
+
+function currentFilters() {
+  return {
+    search: document.getElementById('log-search').value,
+    start_date: document.getElementById('log-start-date').value,
+    end_date: document.getElementById('log-end-date').value,
+    min_confidence: document.getElementById('log-min-confidence').value,
+  };
+}
+
+async function loadLogs() {
+  const list = document.getElementById('log-list');
+  const filters = currentFilters();
+  try {
+    const params = new URLSearchParams({ limit: 100 });
+    if (filters.search) params.set('search', filters.search);
+    if (filters.start_date) params.set('start_date', filters.start_date);
+    if (filters.end_date) params.set('end_date', filters.end_date);
+    if (filters.min_confidence) params.set('min_confidence', filters.min_confidence);
+
+    const res = await fetch(window.location.pathname + '/api/logs?' + params.toString());
+    const data = await res.json();
+    list.innerHTML = '';
+
+    if (data.entries.length === 0) {
+      list.innerHTML = '<div class="empty-state">No matching queries.</div>';
+      return;
+    }
+
+    data.entries.forEach(entry => {
+      const div = document.createElement('div');
+      div.className = 'log-entry';
+
+      const ts = document.createElement('div');
+      ts.className = 'timestamp';
+      ts.textContent = new Date(entry.timestamp).toLocaleString();
+      if (entry.confidence !== null && entry.confidence !== undefined) {
+        const badge = document.createElement('span');
+        badge.className = 'confidence-badge ' + confidenceClass(entry.confidence);
+        badge.textContent = 'Confidence: ' + entry.confidence + '%';
+        ts.appendChild(badge);
+      }
+      div.appendChild(ts);
+
+      const q = document.createElement('div');
+      q.className = 'question';
+      q.textContent = entry.question;
+      div.appendChild(q);
+
+      const a = document.createElement('div');
+      a.className = 'answer';
+      a.textContent = entry.answer;
+      div.appendChild(a);
+
+      if (entry.sources && entry.sources.length > 0) {
+        const sourcesDiv = document.createElement('div');
+        sourcesDiv.className = 'sources';
+        entry.sources.forEach(s => {
+          const tag = document.createElement('span');
+          tag.className = 'source-tag ' + (s.jurisdiction === 'provincial' ? 'provincial' : '');
+          tag.textContent = s.doc_title;
+          sourcesDiv.appendChild(tag);
+        });
+        div.appendChild(sourcesDiv);
+      }
+
+      list.appendChild(div);
+    });
+  } catch (e) {
+    list.innerHTML = '<div class="empty-state">Could not load log.</div>';
+  }
+}
+
+let searchDebounce = null;
+['log-search', 'log-min-confidence'].forEach(id => {
+  document.getElementById(id).addEventListener('input', () => {
+    clearTimeout(searchDebounce);
+    searchDebounce = setTimeout(loadLogs, 250);
+  });
+});
+['log-start-date', 'log-end-date'].forEach(id => {
+  document.getElementById(id).addEventListener('change', loadLogs);
+});
+document.getElementById('log-clear-filters').addEventListener('click', () => {
+  document.getElementById('log-search').value = '';
+  document.getElementById('log-start-date').value = '';
+  document.getElementById('log-end-date').value = '';
+  document.getElementById('log-min-confidence').value = '';
+  loadLogs();
+});
+
+loadStats();
+loadLogs();
+</script>
+
+</body>
+</html>
