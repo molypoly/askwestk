@@ -65,20 +65,6 @@ ALLCAPS_HEADER_RE = re.compile(r"^[A-Z][A-Z0-9 ,\-&/()]{2,79}$")
 # services.pdf ("185 – 300 m", "1 in 100 yr" both became bogus headers).
 NUMBERED_HEADER_RE = re.compile(r"^(\d+(?:\.\d+)+)\s+(.*)$")
 
-# A decimal measurement ("10.0 m", "4.5 m (14.8 ft)", "700 m2", "50%")
-# has the exact same digit.digit shape as a real clause number ("3.2"),
-# so NUMBERED_HEADER_RE alone can't tell them apart. Confirmed on real
-# data: zoning setback/dimension tables throughout the corpus (Part 14's
-# P2 zone regulations among them) were getting fragmented into one tiny
-# chunk per measurement ("10.0 m (32.8 ft)" as its own header with no
-# body), destroying the semantic content of what should have stayed one
-# cohesive block of siting/development regulations. The distinguishing
-# signal is what follows the number: a real header is followed by words
-# ("Purpose", "Setbacks"); a measurement is followed by a unit.
-UNIT_REMAINDER_RE = re.compile(
-    r"^(m|ft|m2|ft2|ha|km|mm|cm|%|\$)\b", re.IGNORECASE
-)
-
 
 def is_toc_page(text: str) -> bool:
     """A page is a table of contents if a large fraction of its lines
@@ -190,11 +176,7 @@ def split_into_sections(text: str) -> list[dict]:
 
         is_allcaps_header = is_real_allcaps_header(line)
         numbered_match = NUMBERED_HEADER_RE.match(line)
-        is_numbered_header = (
-            bool(numbered_match)
-            and len(numbered_match.group(2)) < 80
-            and not UNIT_REMAINDER_RE.match(numbered_match.group(2).strip())
-        )
+        is_numbered_header = bool(numbered_match) and len(numbered_match.group(2)) < 80
 
         if is_allcaps_header:
             if current_header_type == "allcaps" and not current_body:
