@@ -1,5 +1,5 @@
 """
-query.py — AskWestK
+query.py — WestKelownaBot
 
 The core RAG loop: embed the user's question, retrieve the most relevant
 chunks from the ChromaDB collection, and have Claude generate a plain-
@@ -39,6 +39,19 @@ load_dotenv()
 
 CHROMA_DIR = os.path.join(os.path.dirname(__file__), "..", "data", "chroma")
 QUERY_LOG_FILE = os.path.join(os.path.dirname(__file__), "..", "data", "query_log.jsonl")
+ERROR_LOG_FILE = os.path.join(os.path.dirname(__file__), "..", "data", "error_log.jsonl")
+
+# Shown to real users when generation fails, for ANY reason -- never
+# the raw exception text. Confirmed via batch_test.py that a real
+# Anthropic billing error ("Your credit balance is too low...") was
+# leaking verbatim to end users; that's both unhelpful to them and
+# exposes internal account/billing details that are none of their
+# business.
+GENERIC_ERROR_MESSAGE = (
+    "Sorry, something went wrong generating an answer just now. "
+    "Please try again in a moment, or contact the City of West Kelowna "
+    "directly if you need an answer right away."
+)
 
 # BC adopted permanent year-round DST (UTC-7, no seasonal clock changes)
 # starting March 8, 2026 -- a fixed offset is safe to hardcode for any
@@ -134,6 +147,28 @@ def redact_pii(text: str) -> str:
 
 def bc_now() -> str:
     return datetime.now(BC_TZ).isoformat()
+
+
+def log_error(question: str, error: Exception, session_id: str = "") -> None:
+    """Logs the REAL error details server-side -- this is the one place
+    the raw exception text is allowed to appear, since it never reaches
+    the user. Written both to a file (for later review) and to stderr
+    (so it shows up immediately in `journalctl -u askwestk` without
+    needing to go find the file)."""
+    try:
+        entry = {
+            "timestamp": bc_now(),
+            "session_id": session_id,
+            "question": redact_pii(question),
+            "error_type": type(error).__name__,
+            "error_message": str(error),
+        }
+        print(f"[ERROR] {entry['timestamp']} -- {entry['error_type']}: {entry['error_message']}", flush=True)
+        os.makedirs(os.path.dirname(ERROR_LOG_FILE), exist_ok=True)
+        with open(ERROR_LOG_FILE, "a", encoding="utf-8") as f:
+            f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+    except Exception:
+        pass  # logging the error should never itself crash the request
 
 
 def log_query(question: str, answer: str, sources: list[dict], session_id: str = "", confidence: int | None = None) -> None:
@@ -321,6 +356,17 @@ def retrieve_chunks(question: str, top_k: int = TOP_K) -> list[dict]:
             "metadata": results["metadatas"][0][i],
             "distance": results["distances"][0][i],
         })
+
+    # Confirmed via check_weather_distances.py on real production data:
+    # every chunk for a genuinely off-topic question ("what's the weather
+    # like today?") scored 24-33% confidence, while every chunk for two
+    # genuinely on-topic questions scored 46%+ -- a clean gap. Filtering
+    # here (not just from the displayed sources list) keeps context and
+    # citations consistent, so a dropped chunk can never leave a
+    # dangling "Source N" reference in the answer.
+    MIN_SOURCE_CONFIDENCE = 40
+    chunks = [c for c in chunks if compute_confidence(c["distance"]) >= MIN_SOURCE_CONFIDENCE]
+
     return chunks
 
 
@@ -536,9 +582,9 @@ Question: {rewritten}"""
                 full_answer += text
                 yield {"type": "token", "text": text}
     except Exception as e:
-        error_msg = f"Something went wrong generating an answer: {e}"
-        yield {"type": "token", "text": error_msg}
-        full_answer = error_msg
+        log_error(question, e, session_id)
+        yield {"type": "token", "text": GENERIC_ERROR_MESSAGE}
+        full_answer = GENERIC_ERROR_MESSAGE
 
     history.append({"question": question, "answer": full_answer})
     log_query(question, full_answer, unique_sources, session_id, confidence)
@@ -547,7 +593,7 @@ Question: {rewritten}"""
 
 
 def main():
-    print("AskWestK -- interactive query test (Ctrl+C to exit)")
+    print("WestKelownaBot -- interactive query test (Ctrl+C to exit)")
     print(f"Connected to collection '{COLLECTION_NAME}'\n")
 
     history: list[dict] = []

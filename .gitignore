@@ -16,10 +16,12 @@ data/source_urls.json
 data/scrape_hashes.json
 data/provincial_hashes.json
 
+# Query log — real (redacted) user question/answer history, never belongs
+# in a public repo even redacted
+data/query_log.jsonl
+
 # OS / editor cruft
 .DS_Store
 .vscode/
 .idea/
-# Query log — real (redacted) user question/answer history, never belongs
-# in a public repo even redacted
-data/query_log.jsonl
+src/batch_test_results.json
