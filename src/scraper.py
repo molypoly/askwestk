@@ -1,5 +1,5 @@
 """
-scraper.py — AskWestK
+scraper.py — WestKelownaBot
 
 Fetches West Kelowna's bylaw listing pages and downloads every linked PDF
 into docs/. Unlike KamloopsBot (CivicWeb portal, blocked by robots.txt,
@@ -29,7 +29,7 @@ SOURCE_URLS_FILE = os.path.join(os.path.dirname(__file__), "..", "data", "source
 BASE_URL = "https://www.westkelownacity.ca"
 
 HEADERS = {
-    "User-Agent": "AskWestK/1.0 (+https://digitizeokanagan.com; independent civic-info project by Digitize Okanagan)"
+    "User-Agent": "WestKelownaBot/1.0 (+https://digitizeokanagan.com; independent civic-info project by Digitize Okanagan)"
 }
 
 LISTING_PAGES = [
@@ -54,6 +54,7 @@ SKIP_IF_CONTAINS = [
     "westlake-cdp",                          # repealed 2017
     "westbank-town-centre-strategic-plan",   # repealed 2017
     "phase-1-upper-glenrosa-area-plan_appendices",  # maps/figures appendix, confirmed via spot_check.py -- mostly legend labels and figure captions, not prose
+
 ]
 
 PDF_LINK_RE = re.compile(r'href="([^"]+\.pdf)"', re.IGNORECASE)

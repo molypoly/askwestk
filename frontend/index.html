@@ -546,7 +546,7 @@
       <button class="chip" data-q="What's the setback for a residential zone near agricultural land?">Residential setbacks</button>
       <button class="chip" data-q="Do I need a business licence for a home-based business?">Home business licence</button>
       <button class="chip" data-q="What are the rules for keeping backyard chickens?">Backyard chickens</button>
-      <button class="chip" data-q="What zone is 3731 Old Okanagan Highway in?">What zone is 3731 Old Okanagan Highway in?</button>      
+      <button class="chip" data-q="What zone is 3731 Old Okanagan Highway in?">What zone is 3731 Old Okanagan Highway in?</button>
     </div>
   </div>
 
@@ -1017,7 +1017,10 @@ form.addEventListener('submit', (e) => {
 
   askQuestion(question).finally(() => {
     sendBtn.disabled = false;
-    questionInput.focus();
+    const isTouchDevice = window.matchMedia('(pointer: coarse)').matches;
+    if (!isTouchDevice) {
+      questionInput.focus();
+    }
   });
 });
 </script>
