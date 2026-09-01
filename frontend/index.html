@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
 <link rel="icon" type="image/x-icon" href="/assets/favicon.ico">
-<title>WestKelownaBot — Bylaw Assistant</title>
+<title>AskWestK — Bylaw Assistant</title>
 <meta name="description" content="An independent AI assistant answering questions about City of West Kelowna bylaws in plain language.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -278,6 +278,10 @@
     color: var(--parchment);
   }
 
+  .source-pill.municipal {
+    border-color: var(--merlot);
+  }
+
   .source-pill.provincial {
     border-color: var(--lake);
   }
@@ -314,6 +318,12 @@
     font-size: 0.75rem;
     color: var(--muted);
     padding-bottom: 1.25rem;
+  }
+
+  .footer-privacy-line {
+    margin-top: 0.3rem;
+    font-size: 0.7rem;
+    opacity: 0.85;
   }
 
   .page-footer a {
@@ -496,7 +506,7 @@
 <div class="disclaimer-modal" id="disclaimer">
   <div class="disclaimer-box">
     <h3>Before you start</h3>
-    <p>WestKelownaBot is an independent, unofficial tool that answers questions about City of West Kelowna bylaws using AI. It is not run by or affiliated with the City. Always confirm anything important directly with the City of West Kelowna.</p>
+    <p>AskWestK is an independent, unofficial tool that answers questions about City of West Kelowna bylaws using a large language model. It is not run by or affiliated with the City. Always confirm anything important directly with the City of West Kelowna.</p>
     <button id="disclaimer-ok">Got it</button>
   </div>
 </div>
@@ -508,7 +518,7 @@
       <polygon points="20,4 27,18 13,18" fill="#3E7C93"/>
     </svg>
     <div class="brand-text">
-      <h1>WestKelownaBot</h1>
+      <h1>AskWestK</h1>
       <p>Independent · Not an official City resource</p>
     </div>
   </div>
@@ -547,7 +557,8 @@
   </form>
 
   <footer class="page-footer">
-    Not legal advice — confirm with City of West Kelowna staff, 778-797-1000 &nbsp;•&nbsp; Built by <a href="https://digitizeokanagan.com" target="_blank" rel="noopener noreferrer">Digitize Okanagan</a>
+    <div>Not legal advice — confirm with City of West Kelowna staff, 778-797-1000 &nbsp;•&nbsp; Built by <a href="https://digitizeokanagan.com" target="_blank" rel="noopener noreferrer">Digitize Okanagan</a></div>
+    <div class="footer-privacy-line">🔒 Addresses automatically redacted before logging</div>
   </footer>
 </main>
 
