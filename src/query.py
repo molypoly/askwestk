@@ -1,5 +1,5 @@
 """
-query.py — WestKelownaBot
+query.py — AskWestK
 
 The core RAG loop: embed the user's question, retrieve the most relevant
 chunks from the ChromaDB collection, and have Claude generate a plain-
@@ -547,7 +547,7 @@ Question: {rewritten}"""
 
 
 def main():
-    print("WestKelownaBot -- interactive query test (Ctrl+C to exit)")
+    print("AskWestK -- interactive query test (Ctrl+C to exit)")
     print(f"Connected to collection '{COLLECTION_NAME}'\n")
 
     history: list[dict] = []

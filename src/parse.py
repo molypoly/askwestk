@@ -1,5 +1,5 @@
 """
-parse.py — WestKelownaBot
+parse.py — AskWestK
 
 Parses every PDF in docs/ into section-aware chunks, written to
 data/chunks.json for embed.py to pick up.

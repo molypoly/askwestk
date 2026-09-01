@@ -1,5 +1,5 @@
 """
-debug_fence_retrieval.py — WestKelownaBot (diagnostic, not part of the app)
+debug_fence_retrieval.py — AskWestK (diagnostic, not part of the app)
 
 Runs the real retrieve_chunks() against the fence-height question with a
 much larger top_k than production (TOP_K=8), to see:

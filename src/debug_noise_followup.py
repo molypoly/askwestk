@@ -1,5 +1,5 @@
 """
-debug_noise_followup.py — WestKelownaBot (diagnostic, not part of the app)
+debug_noise_followup.py — AskWestK (diagnostic, not part of the app)
 
 Reproduces the exact conversation that produced a weak noise-rules
 answer: a home-business-licence question, followed by "what are the

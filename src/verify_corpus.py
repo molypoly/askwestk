@@ -1,5 +1,5 @@
 """
-verify_corpus.py — WestKelownaBot
+verify_corpus.py — AskWestK
 
 Cross-checks every PDF in docs/ against data/chunks.json to catch the
 failure modes spot-checking by hand would miss on a 139-file corpus:

@@ -1,5 +1,5 @@
 """
-debug_noise_chunk_text.py — WestKelownaBot (diagnostic, not part of the app)
+debug_noise_chunk_text.py — AskWestK (diagnostic, not part of the app)
 
 Prints the FULL text (not just headers) of the top retrieved chunks for
 "what are the noise rules in the City of West Kelowna?" -- specifically

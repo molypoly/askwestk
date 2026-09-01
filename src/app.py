@@ -1,5 +1,5 @@
 """
-app.py — WestKelownaBot
+app.py — AskWestK
 
 FastAPI backend: serves the frontend, streams answers over SSE via
 query.query_stream(), and exposes /sources built from the live ChromaDB

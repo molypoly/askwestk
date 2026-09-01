@@ -1,5 +1,5 @@
 """
-parse_provincial.py - Provincial Act Parser & Chunker for WestKelownaBot
+parse_provincial.py - Provincial Act Parser & Chunker for AskWestK
 Fetches BC statutes from the BC Laws CiviX XML API and splits them
 into sentence-aware chunks with metadata preserved for citations.
 
@@ -9,7 +9,7 @@ boundaries are already explicit — no TOC-detection or heuristic
 section-splitting needed.
 
 This file is genuinely city-agnostic -- BC provincial law applies
-identically across municipalities, so the only WestKelownaBot-specific
+identically across municipalities, so the only AskWestK-specific
 change from KelownaBot's original version is the User-Agent string in
 fetch_act_xml(). Confirmed the same when this was ported to KamloopsBot.
 """
@@ -71,7 +71,7 @@ KNOWN_REGULATIONS = {
 def fetch_act_xml(document_path: str) -> str:
     """Fetch the full XML for a BC act by its exact, verified CiviX document path."""
     url = BASE_URL.format(doc_path=document_path)
-    resp = requests.get(url, headers={"User-Agent": "WestKelownaBot research project - Digitize Okanagan"})
+    resp = requests.get(url, headers={"User-Agent": "AskWestK research project - Digitize Okanagan"})
     resp.encoding = "utf-8"
     resp.raise_for_status()
     return resp.text

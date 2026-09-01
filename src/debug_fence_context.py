@@ -1,5 +1,5 @@
 """
-debug_fence_context.py — WestKelownaBot (diagnostic, not part of the app)
+debug_fence_context.py — AskWestK (diagnostic, not part of the app)
 
 Retrieval was confirmed correct (both real "3.12 FENCES" chunks ranked
 #1 and #2, well within TOP_K). This prints the EXACT context string

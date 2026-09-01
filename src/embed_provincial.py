@@ -1,5 +1,5 @@
 """
-embed_provincial.py — WestKelownaBot
+embed_provincial.py — AskWestK
 
 Fetches every known BC act and regulation via parse_provincial.py and
 embeds their chunks into the SAME ChromaDB collection used for municipal

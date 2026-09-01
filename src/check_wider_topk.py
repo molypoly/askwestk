@@ -1,5 +1,5 @@
 """
-check_wider_topk.py — WestKelownaBot (diagnostic, not part of the app)
+check_wider_topk.py — AskWestK (diagnostic, not part of the app)
 
 Checks whether the real "Noise Regulations" section content (confirmed
 to exist in 0151-good-neighbour-consolidated.pdf via its own Table of

@@ -1,5 +1,5 @@
 """
-embed.py — WestKelownaBot
+embed.py — AskWestK
 
 Reads data/chunks.json (produced by parse.py) and embeds every chunk into
 a local ChromaDB collection via Cohere's embed-english-v3.0.

@@ -1,5 +1,5 @@
 """
-test_zoning_lookup.py — WestKelownaBot
+test_zoning_lookup.py — AskWestK
 
 Standalone test of the full address -> zone round trip, before wiring
 this into query.py for real. Two steps:

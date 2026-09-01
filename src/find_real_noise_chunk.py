@@ -1,5 +1,5 @@
 """
-find_real_noise_chunk.py — WestKelownaBot (diagnostic, not part of the app)
+find_real_noise_chunk.py — AskWestK (diagnostic, not part of the app)
 
 Directly locates the actual noise-regulations chunk(s) in
 0151-good-neighbour-consolidated.pdf by looking for real regulatory

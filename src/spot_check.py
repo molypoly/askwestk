@@ -1,5 +1,5 @@
 """
-spot_check.py — WestKelownaBot
+spot_check.py — AskWestK
 
 Prints real chunk content so counts can be sanity-checked against actual
 text, not just numbers. Run after parse.py.
