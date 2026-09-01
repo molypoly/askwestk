@@ -1,5 +1,5 @@
 """
-parse.py — AskWestK
+parse.py — WestKelownaBot
 
 Parses every PDF in docs/ into section-aware chunks, written to
 data/chunks.json for embed.py to pick up.
@@ -64,6 +64,36 @@ ALLCAPS_HEADER_RE = re.compile(r"^[A-Z][A-Z0-9 ,\-&/()]{2,79}$")
 # was confirmed misfiring on real spec-table rows in 0249-works-and-
 # services.pdf ("185 – 300 m", "1 in 100 yr" both became bogus headers).
 NUMBERED_HEADER_RE = re.compile(r"^(\d+(?:\.\d+)+)\s+(.*)$")
+
+# A decimal measurement ("10.0 m", "4.5 m (14.8 ft)", "700 m2", "50%")
+# has the exact same digit.digit shape as a real clause number ("3.2"),
+# so NUMBERED_HEADER_RE alone can't tell them apart. Confirmed on real
+# data: zoning setback/dimension tables throughout the corpus (Part 14's
+# P2 zone regulations among them) were getting fragmented into one tiny
+# chunk per measurement ("10.0 m (32.8 ft)" as its own header with no
+# body), destroying the semantic content of what should have stayed one
+# cohesive block of siting/development regulations. The distinguishing
+# signal is what follows the number: a real header is followed by words
+# ("Purpose", "Setbacks"); a measurement is followed by a unit.
+UNIT_REMAINDER_RE = re.compile(
+    r"^(m|ft|m2|ft2|ha|km|mm|cm|%|\$)\b", re.IGNORECASE
+)
+
+# Some PDFs (confirmed on 0151-good-neighbour-consolidated.pdf) put a
+# clause number alone on its own line, with the title on the NEXT line
+# -- e.g. "7.1" then "General Prohibitions" as two separate lines,
+# rather than "7.1 General Prohibitions" combined like the Zoning Bylaw
+# and Works and Services use. Without handling this, every clause in an
+# affected document falls through as body text under whatever generic
+# header came before it (confirmed: all of 0151's real "Noise
+# Regulations" content was landing under the boilerplate header
+# "CONSOLIDATED FOR CONVENIENCE TO INCLUDE", which carries none of the
+# topical signal a real header like "7.2 Specific Prohibitions" would
+# give the embedding). Requires at least one decimal segment, same
+# safety reasoning as NUMBERED_HEADER_RE -- a bare single integer like
+# "47" is far more likely to be a stray page number than a real clause
+# marker split across lines.
+BARE_NUMBER_RE = re.compile(r"^(\d+(?:\.\d+)+)\.?$")
 
 
 def is_toc_page(text: str) -> bool:
@@ -156,7 +186,13 @@ def split_into_sections(text: str) -> list[dict]:
     CONSTRUCTION STANDARDS FOR WORKS AND" / "SERVICES") would otherwise
     each independently trigger the header rule and get split into one
     real section plus one bogus empty one -- confirmed on a real chunk
-    from 0249-works-and-services.pdf."""
+    from 0249-works-and-services.pdf.
+
+    A bare clause number sitting alone on its own line (e.g. "7.1" with
+    "General Prohibitions" on the next line) is looked ahead and merged
+    into one header line before the usual checks run -- confirmed
+    necessary on 0151-good-neighbour-consolidated.pdf, see
+    BARE_NUMBER_RE's comment for why."""
     lines = text.split("\n")
     sections: list[dict] = []
     current_header = "Preamble"
@@ -168,15 +204,40 @@ def split_into_sections(text: str) -> list[dict]:
         if body_text or current_header != "Preamble":
             sections.append({"header": current_header, "body": body_text})
 
-    for raw_line in lines:
+    i = 0
+    n = len(lines)
+    while i < n:
+        raw_line = lines[i]
         line = raw_line.strip()
+
         if not line:
             current_body.append("")
+            i += 1
             continue
+
+        # Look ahead: a bare clause number alone on this line, with a
+        # real title on the next line, gets merged into one combined
+        # line before the normal header checks run.
+        bare_match = BARE_NUMBER_RE.match(line)
+        if bare_match and i + 1 < n and lines[i + 1].strip():
+            next_line = lines[i + 1].strip()
+            combined = f"{line} {next_line}"
+            combined_match = NUMBERED_HEADER_RE.match(combined)
+            if (
+                combined_match
+                and len(combined_match.group(2)) < 80
+                and not UNIT_REMAINDER_RE.match(combined_match.group(2).strip())
+            ):
+                line = combined
+                i += 1  # consume the title line too, it's part of this header now
 
         is_allcaps_header = is_real_allcaps_header(line)
         numbered_match = NUMBERED_HEADER_RE.match(line)
-        is_numbered_header = bool(numbered_match) and len(numbered_match.group(2)) < 80
+        is_numbered_header = (
+            bool(numbered_match)
+            and len(numbered_match.group(2)) < 80
+            and not UNIT_REMAINDER_RE.match(numbered_match.group(2).strip())
+        )
 
         if is_allcaps_header:
             if current_header_type == "allcaps" and not current_body:
@@ -195,6 +256,8 @@ def split_into_sections(text: str) -> list[dict]:
             current_body = [remainder] if remainder else []
         else:
             current_body.append(line)
+
+        i += 1
 
     flush()
     return sections
