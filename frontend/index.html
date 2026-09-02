@@ -1039,12 +1039,6 @@ form.addEventListener('submit', (e) => {
 
   askQuestion(question).finally(() => {
     sendBtn.disabled = false;
-    // Refocusing after an answer is a nice convenience on desktop, but
-    // on a touch device it pops the on-screen keyboard -- disruptive
-    // when it fires mid-reveal on a longer answer, right as the page is
-    // auto-scrolling to follow the text. matchMedia('(pointer: coarse)')
-    // is true for touch-primary devices (phones/tablets), false for
-    // mouse-driven desktops.
     const isTouchDevice = window.matchMedia('(pointer: coarse)').matches;
     if (!isTouchDevice) {
       questionInput.focus();
