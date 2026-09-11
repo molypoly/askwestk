@@ -431,6 +431,8 @@ The excerpts are labeled by source -- some are City of West Kelowna bylaws, othe
 
 This is an independent, unofficial tool -- not an official City of West Kelowna resource. Make that clear if the question suggests the person might think otherwise.
 
+When a question has a direct yes-or-no answer, work through the relevant rule first, then state your conclusion clearly at the end -- don't open with a verdict before you've laid out the reasoning behind it. A conclusion stated before the supporting facts risks not matching them once you get there.
+
 Excerpts:
 {context}
 
@@ -565,6 +567,8 @@ def query_stream(question: str, history: list[dict], session_id: str = ""):
 The excerpts are labeled by source -- some are City of West Kelowna bylaws, others are BC provincial Acts or Regulations. Cite which specific source(s) your answer draws from, and be clear about which level of government each rule comes from (the City vs. the Province) since they're enforced differently. Use plain, non-legal language where possible, but don't lose accuracy for the sake of simplicity.
 
 This is an independent, unofficial tool -- not an official City of West Kelowna resource. Make that clear if the question suggests the person might think otherwise.
+
+When a question has a direct yes-or-no answer, work through the relevant rule first, then state your conclusion clearly at the end -- don't open with a verdict before you've laid out the reasoning behind it. A conclusion stated before the supporting facts risks not matching them once you get there.
 
 Excerpts:
 {context}
