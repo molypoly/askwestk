@@ -546,10 +546,11 @@
     <h2>Ask about West Kelowna bylaws</h2>
     <p>Get plain-language answers about zoning, noise, business licensing, parks, and more — grounded directly in the City's actual bylaws.</p>
     <div class="chips">
-      <button class="chip" data-q="What are the noise bylaw hours?">Noise bylaw hours</button>
-      <button class="chip" data-q="What's the setback for a residential zone near agricultural land?">Residential setbacks</button>
-      <button class="chip" data-q="Do I need a business licence for a home-based business?">Home business licence</button>
+      <button class="chip" data-q="How tall can my fence be?">Fence height limits</button>
+      <button class="chip" data-q="Can my neighbour run a lawnmower at 6am?">Lawnmower noise hours</button>
       <button class="chip" data-q="What are the rules for keeping backyard chickens?">Backyard chickens</button>
+      <button class="chip" data-q="How much notice does my landlord need to give for a rent increase?">Rent increase notice</button>
+      <button class="chip" data-q="What zone is 3731 Old Okanagan Highway in?">Zoning lookup by address</button>
     </div>
   </div>
 
@@ -1039,6 +1040,12 @@ form.addEventListener('submit', (e) => {
 
   askQuestion(question).finally(() => {
     sendBtn.disabled = false;
+    // Refocusing after an answer is a nice convenience on desktop, but
+    // on a touch device it pops the on-screen keyboard -- disruptive
+    // when it fires mid-reveal on a longer answer, right as the page is
+    // auto-scrolling to follow the text. matchMedia('(pointer: coarse)')
+    // is true for touch-primary devices (phones/tablets), false for
+    // mouse-driven desktops.
     const isTouchDevice = window.matchMedia('(pointer: coarse)').matches;
     if (!isTouchDevice) {
       questionInput.focus();
